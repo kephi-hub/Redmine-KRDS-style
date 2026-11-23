@@ -4,13 +4,17 @@ class PmProgramsController < ApplicationController
   helper :pm_docs
   helper :qa_trace if Redmine::Plugin.installed?(:qa_trace)
   include PmDocsHelper
+  # 사이트 구분(사용자 페이지 · 관리자 페이지 …) — 메뉴 구조도와 같은 선택(세션에 함께 기억)
+  include MenuTree::SiteScope if defined?(MenuTree::SiteScope)
 
   before_action :find_project_by_project_id
   before_action :authorize
+  before_action :pick_site, only: [:index, :export, :from_menus]
   before_action :find_program, only: [:show, :edit, :update, :destroy]
 
   def index
-    all = PmProgram.where(project_id: @project.id).includes(:developer, :menu_item).sorted.to_a
+    @index = menus_on? ? MenuItem.where(project_id: @project.id).index_by(&:id) : {}
+    all = in_site(PmProgram.where(project_id: @project.id).includes(:developer, :menu_item).sorted.to_a)
     @kpi = PmProgram::STATUSES.to_h { |s| [s, all.count { |p| p.status == s }] }
     @kpi['all'] = all.size
     @kpi['nopath'] = all.count { |p| p.paths.empty? }
@@ -24,9 +28,8 @@ class PmProgramsController < ApplicationController
     list = list.select { |p| p.kind == @kind } if @kind
     list = list.select { |p| p.developer_id == @dev } if @dev
     list = list.select { |p| [p.code, p.name, p.source_paths, p.menu_item&.name].compact.any? { |v| v.downcase.include?(@q.downcase) } } if @q.present?
-    @index = menus_on? ? MenuItem.where(project_id: @project.id).index_by(&:id) : {}
     # 메뉴(화면) 순서로 묶어 보여줌 — 메뉴 없는 프로그램은 끝에
-    order = menus_on? ? MenuItem.ordered(@project).each_with_index.to_h { |(m, _), i| [m.id, i] } : {}
+    order = menus_on? ? MenuItem.ordered(@project, site: site_id).each_with_index.to_h { |(m, _), i| [m.id, i] } : {}
     @programs = list.sort_by { |p| [order[p.menu_item_id] || 1_000_000, p.code] }
     @grouped = menus_on? && @programs.any?(&:menu_item_id)
     # 기본은 메뉴 구조도 트리 (메뉴 구조도 모듈이 켜져 있을 때), ?view=list 는 예전 표
@@ -83,7 +86,8 @@ class PmProgramsController < ApplicationController
   #                 같은 ID 가 이미 있으면 건너뜀 → 다시 눌러도 빠진 것만 추가
   def from_menus
     return redirect_to(project_pm_programs_path(@project)) unless menus_on?
-    ordered = MenuItem.ordered(@project)
+    # 사이트를 고른 상태면 그 사이트 화면만
+    ordered = MenuItem.ordered(@project, site: site_id)
     screens = MenuItem.screens(ordered).select(&:active?)
     # 트리의 메뉴 줄 [기본 기능] — 그 화면 하나만 (말단이 아니어도, 사용 안 함이어도 직접 누른 것이니 만듦)
     one = params[:menu_item_id].presence && MenuItem.find_by(id: params[:menu_item_id], project_id: @project.id)
@@ -159,9 +163,11 @@ class PmProgramsController < ApplicationController
   end
 
   def export
-    index = menus_on? ? MenuItem.where(project_id: @project.id).index_by(&:id) : {}
-    send_data PmKit::Sheet.programs(PmProgram.where(project_id: @project.id).includes(:developer).sorted.to_a, index),
-              filename: "프로그램목록_#{@project.identifier}_#{User.current.today.strftime('%Y%m%d')}.xlsx", type: PmKit::Sheet::XLSX
+    @index = menus_on? ? MenuItem.where(project_id: @project.id).index_by(&:id) : {}
+    list = in_site(PmProgram.where(project_id: @project.id).includes(:developer).sorted.to_a)
+    site = "_#{@site.name}" if @site && @sites.size > 1
+    send_data PmKit::Sheet.programs(list, @index),
+              filename: "프로그램목록_#{@project.identifier}#{site}_#{User.current.today.strftime('%Y%m%d')}.xlsx", type: PmKit::Sheet::XLSX
   end
 
   def import
@@ -178,7 +184,7 @@ class PmProgramsController < ApplicationController
 
   # 트리: [메뉴, 뎁스] 앞순서 + 메뉴별 프로그램 + 하위 합계(전체·완료). 검색 조건이 있으면 맞는 프로그램이 있는 메뉴(와 상위)만
   def build_tree
-    ordered = MenuItem.ordered(@project)
+    ordered = MenuItem.ordered(@project, site: site_id)
     @by_menu = @programs.group_by(&:menu_item_id)
     @no_menu = @by_menu.delete(nil) || []
     @by_menu.select! { |id, _| @index[id] }
@@ -220,6 +226,23 @@ class PmProgramsController < ApplicationController
   # 트리에서 연 등록·수정은 트리(그 메뉴 위치)로, 아니면 상세로
   def after_save_path
     params[:back] == 'tree' ? tree_path(@program.menu_item_id) : project_pm_program_path(@project, @program)
+  end
+
+  # 사이트 고르기 — 메뉴 구조도 모듈이 켜져 있고 사이트가 있을 때만 (없으면 @sites 비어 있음 = 구분 없음)
+  def pick_site
+    @sites = []
+    @site = nil
+    load_sites(allow_all: true) if menus_on? && respond_to?(:load_sites, true)
+  end
+
+  def site_id
+    @site&.id
+  end
+
+  # 고른 사이트의 메뉴에 연결된 프로그램만 (메뉴 없는 프로그램은 어느 사이트에서나 보임 — 정리할 대상이라)
+  def in_site(list)
+    return list unless @site
+    list.select { |p| p.menu_item_id.nil? || (m = @index[p.menu_item_id]).nil? || m.menu_site_id == @site.id }
   end
 
   def menus_on?

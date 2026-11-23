@@ -1,4 +1,4 @@
-<%# 사이트 고르기 (사용자 페이지 · 관리자 페이지 …) — url: 고르면 갈 주소, allow_all: "전체 사이트" 선택 가능, manage: [사이트 관리] 버튼 %>
+<%# 사이트 고르기 (사용자 페이지 · 관리자 페이지 …) — url: 고르면 갈 주소, allow_all: "전체 사이트" 선택 가능, manage: [사이트 관리] 버튼, keep: 사이트를 바꿔도 남길 주소 값 {이름 => 값}(선택) %>
 <% if @sites.any? || manage %>
 <div class="mt_sitebar">
   <% if @sites.any? %>
@@ -6,6 +6,7 @@
       <label for="mt_site"><%= l(:field_menu_site) %></label>
       <% opts = (allow_all ? [[l(:label_menu_site_all), 'all']] : []) + @sites.map { |x| [x.name, x.id] } %>
       <%= select_tag 'site', options_for_select(opts, @site_all ? 'all' : @site&.id), :id => 'mt_site', :onchange => 'this.form.submit();' %>
+      <% (local_assigns[:keep] || {}).each do |k, v| next if v.blank? %><%= hidden_field_tag k, v, :id => nil %><% end %>
       <noscript><%= submit_tag l(:button_apply), :name => nil %></noscript>
     <% end %>
   <% end %>

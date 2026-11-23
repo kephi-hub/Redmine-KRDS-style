@@ -8,6 +8,7 @@
 <h2><%= l(:label_pm_programs) %></h2>
 <p class="subtitle"><%= l(@view == 'tree' ? :text_pm_tree : :text_pm_programs) %></p>
 <% vp = @view == 'list' ? { :view => 'list' } : {} %>
+<% if @sites.present? %><%= render :partial => 'menu_items/site_bar', :locals => { :url => project_pm_programs_path(@project), :allow_all => true, :manage => false, :keep => { :view => (@view == 'list' ? 'list' : nil), :status => @status, :kind => @kind, :developer_id => @dev, :q => @q.presence } } %><% end %>
 <% if defined?(MenuItem) && @project.module_enabled?(:menu_tree) %>
 <div class="tabs"><ul>
   <li><%= link_to l(:label_pm_view_tree), project_pm_programs_path(@project, :status => @status, :kind => @kind, :developer_id => @dev, :q => @q.presence), :class => ('selected' if @view == 'tree') %></li>
