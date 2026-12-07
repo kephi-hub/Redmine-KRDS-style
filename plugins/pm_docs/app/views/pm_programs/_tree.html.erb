@@ -9,7 +9,7 @@
 <% else %>
 <div class="autoscroll">
 <table class="list pg_tree" id="pg_tree" data-key="pg_tree_<%= @project.id %>">
-  <thead><tr><th class="name"><%= l(:label_pm_tree_head) %></th><th class="pg_wide"><%= l(:label_pm_paction) %></th><th class="pg_wide"><%= l(:label_pm_paths) %></th><th class="pg_wide"><%= l(:label_pm_developer) %></th><th><%= l(:field_status) %></th><th class="pg_wide"><%= l(:label_pm_planned) %></th><th></th></tr></thead>
+  <thead><tr><th class="name"><%= l(:label_pm_tree_head) %></th><th class="pg_wide"><%= l(:label_pm_paction) %></th><th class="pg_wide"><%= l(:label_pm_paths) %></th><th class="pg_wide"><%= l(:label_pm_developer) %></th><th><%= l(:field_status) %></th><th class="pg_wide"><%= l(:label_pm_planned) %></th><th class="pg_wide"><%= l(:label_pm_done_on) %></th><th></th></tr></thead>
   <tbody>
   <% prog_row = lambda do |p, pid, d, menu| %>
     <% short = menu && p.name.start_with?("#{menu.name} : ") ? p.name.delete_prefix("#{menu.name} : ") : p.name %>
@@ -20,6 +20,7 @@
       <td class="pg_wide"><%= p.developer %></td>
       <td><%= pm_badge(pm_label('pstatus', p.status), p.status) %></td>
       <td class="pg_wide"><%= format_date(p.planned_on) %></td>
+      <td class="pg_wide"><%= format_date(p.done_on) %></td>
       <td class="buttons"><% if can_edit %>
         <%= link_to sprite_icon('edit', l(:button_edit)), edit_project_pm_program_path(@project, p, :back => 'tree'), :class => 'icon icon-edit' %>
         <%= link_to sprite_icon('del', l(:button_delete)), project_pm_program_path(@project, p), :method => :delete, :data => { :confirm => l(:text_are_you_sure) }, :class => 'icon icon-del' %>
@@ -29,7 +30,7 @@
   <% @rows.each do |m, d| %>
     <% own = @by_menu[m.id] || []; tot, dn = @sum[m.id]; kids = @parents.include?(m.id) %>
     <tr class="pg_menu<%= ' d0' if d.zero? %><%= ' pg_off' unless m.active? %>" id="pg_m<%= m.id %>" data-id="<%= m.id %>" data-pid="<%= m.parent_id %>" style="--d:<%= d %>">
-      <td class="name" colspan="6"><% if kids || own.any? %><button type="button" class="mt_tog" aria-expanded="true" aria-label="<%= l(:label_pm_collapse) %>">▾</button><% else %><span class="mt_leaf"></span><% end %><span class="pg_mname"><%= m.pick_label(d) %></span><% if m.screen_id %> <code><%= m.screen_id %></code><% end %>
+      <td class="name" colspan="7"><% if kids || own.any? %><button type="button" class="mt_tog" aria-expanded="true" aria-label="<%= l(:label_pm_collapse) %>">▾</button><% else %><span class="mt_leaf"></span><% end %><span class="pg_mname"><%= m.pick_label(d) %></span><% if m.screen_id %> <code><%= m.screen_id %></code><% end %>
         <% if tot.positive? %><span class="pm_gcnt"><%= l(:label_pm_func_count, :count => tot) %> · <%= l(:label_pm_func_done, :count => dn) %></span><% elsif m.screen?(kids) %><span class="pm_gcnt"><%= l(:label_pm_no_prog) %></span><% end %></td>
       <td class="buttons"><% if can_edit %>
         <button type="button" class="pg_btn pg_add" data-menu="<%= m.id %>" aria-label="<%= m.name %> <%= l(:label_pm_add_here) %>"><%= sprite_icon('add', l(:label_pm_add_here)) %></button>
@@ -40,14 +41,14 @@
   <% end %>
   <% if @no_menu.any? %>
     <tr class="pg_menu d0" id="pg_none" data-id="none" data-pid="" style="--d:0">
-      <td class="name" colspan="7"><button type="button" class="mt_tog" aria-expanded="true" aria-label="<%= l(:label_pm_collapse) %>">▾</button><span class="pg_mname"><%= l(:label_pm_no_menu) %></span>
+      <td class="name" colspan="8"><button type="button" class="mt_tog" aria-expanded="true" aria-label="<%= l(:label_pm_collapse) %>">▾</button><span class="pg_mname"><%= l(:label_pm_no_menu) %></span>
         <span class="pm_gcnt"><%= l(:label_pm_func_count, :count => @no_menu.size) %></span></td>
     </tr>
     <% @no_menu.each { |p| prog_row.call(p, 'none', 1, nil) } %>
   <% end %>
   <% if can_edit %>
     <tr class="pg_addrow" hidden style="--d:1">
-      <td colspan="7">
+      <td colspan="8">
         <%= form_tag project_pm_programs_path(@project), :class => 'pg_addform' do %>
           <%= hidden_field_tag 'quick', '1', :id => nil %>
           <%= hidden_field_tag 'pm_program[menu_item_id]', '', :id => 'pg_add_menu' %>
